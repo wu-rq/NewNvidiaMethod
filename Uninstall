@@ -1,0 +1,63 @@
+# =========================
+# NVIDIA Freestyle Patcher – Uninstall Version
+# =========================
+
+$ErrorActionPreference = "Stop"
+
+# ---- Require admin ----
+if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator
+)) {
+    Write-Host "Run this script as Administrator." -ForegroundColor Red
+    exit 1
+}
+
+try {
+
+    # ---- Read registry ----
+    $entries = Get-ItemProperty "HKLM:\SOFTWARE\NVIDIA Corporation\Global\NvApp"
+
+    if ($entries.Installed -ne 1) {
+        throw "NVIDIA App is not installed"
+    }
+
+    if (-not (Test-Path $entries.FullPath)) {
+        throw "Registry path invalid. NVIDIA App layout changed."
+    }
+
+    # ---- Resolve paths ----
+    $nvidiaApp = (Get-Item $entries.FullPath).Directory.Parent.FullName
+
+    $mainJs = Get-ChildItem "$nvidiaApp\osc" -Filter "main.*.js" -File |
+              Sort-Object LastWriteTime -Descending |
+              Select-Object -First 1
+
+    if (-not $mainJs) {
+        throw "Could not find main.js in $nvidiaApp\osc"
+    }
+
+    Write-Host "Found main.js @ $($mainJs.FullName)" -ForegroundColor Green
+
+    # ---- Backup path ----
+    $backupPath = "$($mainJs.FullName).bak"
+
+    if (-not (Test-Path $backupPath)) {
+        Write-Host "Backup not found. No patch to uninstall." -ForegroundColor Red
+        exit 1
+    }
+
+    # ---- Restore the backup ----
+    Write-Host "Restoring backup..." -ForegroundColor Yellow
+    Copy-Item $backupPath $mainJs.FullName -Force
+
+    Write-Host "Backup restored successfully." -ForegroundColor Green
+
+}
+catch {
+    Write-Host "ERROR: $_" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host ""
+Write-Host "Uninstallation complete. The patch has been removed." -ForegroundColor Green
+Read-Host "Press ENTER to exit"
